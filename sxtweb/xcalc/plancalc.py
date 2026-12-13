@@ -245,7 +245,7 @@ def calcTxPlan(plan, errlist):
             except ValueError as err:
                 plan.B_MedWat = 0
                 errlist.append(str(err)) #'BSF_BoneWat: FLD/SSD/HVL Out of Table Range. '
-            except:
+            except Exception:
                 plan.B_MedWat = 0
                 errlist.append('E0124') #'BSF_BoneWat: Unknow Error. '
         else:

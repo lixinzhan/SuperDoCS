@@ -179,7 +179,7 @@ class NOMINALCALIBRATIONForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         try:
             self.dr_unit = 'cGy/' + self.instance.Filter.Machine.OutputControl
-        except:
+        except (AttributeError, KeyError):
             self.dr_unit = 'cGy/MU or cGy/min'
         self.fields['DR_Air'].label = _('Air Kerma Rate in Air') + ' (' + self.dr_unit+')'
         # self.fields['DR_Water'].label = _('Dose Rate at Water Surface') + ' (' + self.dr_unit + ')'
