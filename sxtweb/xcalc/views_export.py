@@ -15,7 +15,7 @@ from django.utils.translation import gettext_lazy as _
 
 from .models import *
 from .forms import *
-from .views_plan import plan_search_page
+from .views_plan import plan_search_page, get_plan_or_404
 
 import xhtml2pdf.pisa as pisa
 from io import BytesIO
@@ -29,7 +29,7 @@ def pdf_export_page(request, planid):
     if planid=='new' or planid=='0':
         return HttpResponseRedirect(reverse(plan_search_page))
 
-    plan = get_object_or_404(TREATMENTPLAN, pk=planid)
+    plan = get_plan_or_404(planid)
 
     if os.path.isfile('user_templates/pdf_export_page.html'):
         template = get_template('user_templates/pdf_export_page.html')
@@ -58,7 +58,7 @@ def csv_export_page(request, planid):
     if planid=='new' or planid=='0':
         return HttpResponseRedirect(reverse(plan_search_page))
     
-    plan = get_object_or_404(TREATMENTPLAN, pk=planid)
+    plan = get_plan_or_404(planid)
     
     fname_csv = plan.PatientId+'_'+plan.Filter.Filter.Machine.MachineCode+'_'+planid+'.csv'
     

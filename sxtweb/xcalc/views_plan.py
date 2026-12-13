@@ -3,7 +3,7 @@ import math
 import numpy as np
 
 from django.conf import settings
-from django.http import HttpResponseRedirect, JsonResponse
+from django.http import Http404, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.contrib.auth.decorators import login_required
 from django.urls import reverse
@@ -16,6 +16,18 @@ from xcalib.models import *
 from .models import *
 from .forms import *
 from .plancalc import *
+
+
+def get_plan_or_404(planid):
+    '''Return the TREATMENTPLAN with this numeric primary key.
+
+    The URL patterns accept any \w+ value, so a malformed id such as
+    /plan/abc/ must raise Http404 instead of leaking a database
+    ValueError as an unhandled server error.'''
+    if not planid.isdigit():
+        raise Http404('Invalid plan id: %s' % planid)
+    return get_object_or_404(TREATMENTPLAN, pk=planid)
+
 
 @csrf_protect        
 @login_required
@@ -91,7 +103,7 @@ def plan_status_page(request, planid):
     if planid=='new' or planid=='0':
         return HttpResponseRedirect(reverse(plan_search_page))
 
-    plan = get_object_or_404(TREATMENTPLAN, pk=planid)
+    plan = get_plan_or_404(planid)
     
     if request.method=='POST':
         statusform = PlanStatusForm(user=request.user,data=request.POST)
@@ -130,7 +142,7 @@ def plan_qa_page(request, planid):
     if planid=='new' or planid=='0':
         return HttpResponseRedirect(reverse(plan_search_page))
 
-    plan = get_object_or_404(TREATMENTPLAN, pk=planid)
+    plan = get_plan_or_404(planid)
     authform = AuthForm(user=request.user,data=request.POST or None)
     if request.method=='POST':
         planform = TreatmentPlanForm(instance=plan,data=request.POST)
@@ -190,7 +202,7 @@ def plan_edit_page(request, planid):
     if planid[:3]=='new':
         plan = TREATMENTPLAN()
     else:
-        plan = get_object_or_404(TREATMENTPLAN, pk=planid)
+        plan = get_plan_or_404(planid)
 
     #if 'plan_action_submit' in request.POST:
     #    actionform = PlanActionForm(request.POST)
@@ -207,7 +219,7 @@ def plan_edit_page(request, planid):
            for cmd_submit in ('cancel_submit','qa_submit','save_submit','calc_submit','copy_submit')):
         if planid[:4]=='new_' and planid[4:]:
             oldplanid = planid[4:]
-            oldplan = get_object_or_404(TREATMENTPLAN, pk=oldplanid)                
+            oldplan = get_plan_or_404(oldplanid)                
             copyPlanSetup(plan,oldplan)
             planform = TreatmentPlanForm(instance=plan,data=request.POST)
             planid = 'new'                
@@ -255,7 +267,7 @@ def plan_edit_page(request, planid):
     else: # not request.POST
         if planid[:4]=='new_' and planid[4:]:
             oldplanid = planid[4:]
-            oldplan = get_object_or_404(TREATMENTPLAN, pk=oldplanid)                
+            oldplan = get_plan_or_404(oldplanid)                
             copyPlanSetup(plan,oldplan)
             planform = TreatmentPlanForm(instance=plan)
             planid = 'new'                

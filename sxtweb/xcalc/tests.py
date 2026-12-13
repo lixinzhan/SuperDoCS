@@ -33,12 +33,35 @@ from scripts.verifychecksum import csv_valid
 
 from protocols.TG61.tests import *
 
-class SimpleTest(TestCase):
+class UnitTests(TestCase):
+    '''General unit tests. Login is prepared in setUp so individual tests
+    can hit views through the test client without their own scaffolding.'''
+
+    def setUp(self):
+        user_model = get_user_model()
+        self.user = user_model.objects.create_superuser(
+            'unittest', 'unittest@example.com', 'pw123456')
+        self.client.force_login(self.user)
+
     def test_basic_addition(self):
         """
         Tests that 1 + 1 always equals 2.
         """
         self.assertEqual(1 + 1, 2)
+
+    def test_nonnumeric_planid_returns_404(self):
+        for url in ('/plan/abc/', '/plan_qa/abc/', '/planstatus/abc/',
+                    '/plan/new_abc/',
+                    '/plan_export/csv/abc', '/plan_export/pdf/abc'):
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_zero_and_new_planids_redirect_to_search(self):
+        for url in ('/plan_qa/new/', '/planstatus/0/'):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 302)
+                self.assertIn('/plansearch/', response['Location'])
 
 
 class CsvExportTests(SimpleTestCase):
@@ -84,7 +107,7 @@ class CsvExportTests(SimpleTestCase):
         request = RequestFactory().get('/plan_export/csv/1')
         request.user = SimpleNamespace(is_authenticated=True)
 
-        with patch('xcalc.views_export.get_object_or_404', return_value=plan):
+        with patch('xcalc.views_export.get_plan_or_404', return_value=plan):
             response = csv_export_page(request, '1')
 
         rows = list(csv.reader(StringIO(response.content.decode('utf-8'))))
