@@ -164,6 +164,14 @@ LOGGING = {
     }
 }
 
+# Password strength policy for password changes and user creation.
+AUTH_PASSWORD_VALIDATORS = [
+    {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
+    {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator'},
+    {'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator'},
+    {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator'},
+]
+
 # Expire the login session once browser closed.
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 

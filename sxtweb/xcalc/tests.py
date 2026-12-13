@@ -396,6 +396,42 @@ class TreatmentPlanCutoutValidationTests(CommissioningChainMixin, TestCase):
         for field in ('CutoutLength', 'CutoutWidth', 'CutoutThickness'):
             self.assertNotIn(field, form.errors)
 
+class PasswordPolicyTests(TestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.user = user_model.objects.create_user(
+            'pwuser', 'pw@example.com', 'Old-Sentinel-42')
+
+    def password_form(self, value):
+        from xcalc.forms import PasswordForm
+        return PasswordForm(user=self.user, data={
+            'oldpasswd': 'Old-Sentinel-42',
+            'newpasswd': value,
+            'checkpasswd': value,
+        })
+
+    def test_weak_passwords_rejected(self):
+        for weak in ('short', 'password', '12345678', 'pwuser2024'):
+            with self.subTest(password=weak):
+                form = self.password_form(weak)
+                self.assertFalse(form.is_valid())
+                self.assertIn('newpasswd', form.errors)
+
+    def test_strong_password_accepted(self):
+        form = self.password_form('Kestrel#Flyaway9')
+        self.assertTrue(form.is_valid(), form.errors)
+
+    def test_mismatched_confirmation_rejected(self):
+        from xcalc.forms import PasswordForm
+        form = PasswordForm(user=self.user, data={
+            'oldpasswd': 'Old-Sentinel-42',
+            'newpasswd': 'Kestrel#Flyaway9',
+            'checkpasswd': 'Kestrel#Flyaway8',
+        })
+        self.assertFalse(form.is_valid())
+        self.assertIn('checkpasswd', form.errors)
+
+
 class CalibrationSaveGuardTests(CommissioningChainMixin, TestCase):
     def test_save_rejects_unknown_filter_hvl_unit(self):
         self.absolute_calibration.Filter.HVLUnit = 'mm Zn'

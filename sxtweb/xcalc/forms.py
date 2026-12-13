@@ -5,6 +5,7 @@ from django.utils.translation import gettext_lazy as _
 from django.utils import timezone
 from django.db.models import Exists, F, OuterRef, Q
 from django.contrib.auth.models import User
+from django.contrib.auth.password_validation import validate_password
 
 from common.choices import *
 from .models import *
@@ -67,16 +68,16 @@ class PasswordForm(forms.Form):
         return oldpasswd
     def clean_newpasswd(self):
         newpasswd = self.cleaned_data['newpasswd']
-        if len(newpasswd)<6:
-            raise forms.ValidationError('Password too short!')
+        # Enforces AUTH_PASSWORD_VALIDATORS: length, common-password,
+        # all-numeric and username similarity checks, with Django's
+        # standard translated messages.
+        validate_password(newpasswd, self.user)
         return newpasswd
     def clean_checkpasswd(self):
         newpasswd = self.cleaned_data.get('newpasswd','')
         checkpasswd = self.cleaned_data['checkpasswd']
-        if len(checkpasswd)<6:
-            raise forms.ValidationError('Password too short!')            
         if newpasswd != checkpasswd:
-            raise forms.ValidationError('Password Fields NOT Match!')
+            raise forms.ValidationError(_('Password Fields NOT Match!'))
         return checkpasswd
     def save(self, commit=True):
         self.user.set_password(self.cleaned_data['newpasswd'])
