@@ -19,7 +19,8 @@ from django.test import Client, RequestFactory, SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from resources.models import CHAMBER, CONE, ELECTROMETER, FILTER, MACHINE
+from resources.models import CHAMBER, CONE, DOCTOR, ELECTROMETER, FILTER, MACHINE
+from xcalc.models import TREATMENTPLAN
 from xcalib.models import (
     CALIBRATION,
     LOCALSTANDARD,
@@ -28,6 +29,7 @@ from xcalib.models import (
     OUTPUTFACTOR,
 )
 from .forms import TreatmentPlanForm
+from .curve_fitting import getROF
 from .plancalc import calcTxPlan
 from .views_export import csv_export_page
 from scripts.verifychecksum import csv_valid
@@ -452,6 +454,72 @@ class CalibrationSaveGuardTests(CommissioningChainMixin, TestCase):
                    side_effect=LookupError('E0131')):
             with self.assertRaises(ValidationError):
                 self.absolute_calibration.save()
+
+
+class CutoutThicknessToleranceTests(SimpleTestCase):
+    def rof_table(self, thickness=0.2):
+        # Linear fit P=1, S=0 gives a cutout factor of exactly 1.0,
+        # isolating the thickness-tolerance check in getROF.
+        return OUTPUTFACTOR(ROFName='tolerance test', ConeFactor=1.0,
+                            FitMethod='Linear', P=1.0, S=0.0,
+                            CutoutThickness=thickness,
+                            DequivMin=0.0, DequivMax=50.0)
+
+    def test_thickness_matching_within_tolerance_is_accepted(self):
+        # 0.2005 and 0.1995 are within abs_tol=1e-3 of 0.2
+        self.assertEqual(getROF(self.rof_table(), 5.0, True, 0.2 + 9.0e-4), 1.0)
+        self.assertEqual(getROF(self.rof_table(), 5.0, True, 0.2 - 9.0e-4), 1.0)
+
+    def test_thickness_beyond_tolerance_is_rejected(self):
+        with self.assertRaises(ValueError):
+            getROF(self.rof_table(), 5.0, True, 0.2 + 2.0e-3)
+
+
+class PlanQAPostTests(CommissioningChainMixin, TestCase):
+    def setUp(self):
+        super().setUp()
+        from django.contrib.auth.models import Group
+        user_model = get_user_model()
+        self.physicist = user_model.objects.create_user(
+            'phys', 'phys@example.com', 'Phys-Sentinel-7')
+        group, _ = Group.objects.get_or_create(name='Physicists')
+        self.physicist.groups.add(group)
+        self.client.force_login(self.physicist)
+        doctor = DOCTOR.objects.create(
+            StaffId='DOC1', LastName='Doc', FirstName='T', MiddleName='',
+            Status='Active')
+        self.plan = TREATMENTPLAN.objects.create(
+            PlanName='QA test', PatientId='QA1', LastName='QA',
+            FirstName='T', MiddleName='', DOB=timezone.localdate(),
+            TotalDose=100.0, Fractions=1, PrescriptionDepth=0,
+            TargetTissue='Water', Filter=self.calibration, Cone=self.cone,
+            CutoutRequired=False, CutoutShape='Oval', CutoutLength=0,
+            CutoutWidth=0, CutoutThickness=0, StandOut=0, Doctor=doctor,
+            SXTCalcVersion='test', ModifiedByUser='phys', TxTime=0.0)
+
+    def post_qa(self, action):
+        return self.client.post('/plan_qa/%d/' % self.plan.pk, {
+            action: 'x', 'username': 'phys', 'password': 'Phys-Sentinel-7'})
+
+    def test_approval_rejected_without_valid_calculation(self):
+        response = self.post_qa('approval_submit')
+        self.assertEqual(response.status_code, 200)
+        self.plan.refresh_from_db()
+        self.assertEqual(self.plan.ApprvStatus, 'NotApproved')
+
+    def test_approval_granted_after_calculation(self):
+        self.plan.TxTime = 2.5
+        self.plan.save()
+        response = self.post_qa('approval_submit')
+        self.assertEqual(response.status_code, 200)
+        self.plan.refresh_from_db()
+        self.assertEqual(self.plan.ApprvStatus, 'Approved')
+        self.assertEqual(self.plan.ApprovedBy, 'phys')
+
+    def test_planning_submit_redirects_to_edit(self):
+        response = self.post_qa('planning_submit')
+        self.assertEqual(response.status_code, 302)
+        self.assertIn('/plan/%d/' % self.plan.pk, response['Location'])
 
 
 class LogoutPageTests(TestCase):

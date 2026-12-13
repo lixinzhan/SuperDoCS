@@ -1,4 +1,7 @@
+import math
+
 import numpy as np
+
 from .UserCodes.rof_customize import CustomizedCutoutROF
 
 def getCutoutFactor(ROFTable, Dequiv):
@@ -61,7 +64,8 @@ def getROF(ROFTable, Dequiv, HasCutout=False, CutoutThickness=0):
         raise ValueError('E1001') # cutout too small
     if HasCutout and Dequiv > ROFTable.DequivMax:
         raise ValueError('E1002') # cutout too big
-    if HasCutout and CutoutThickness != ROFTable.CutoutThickness:
+    if HasCutout and not math.isclose(
+            CutoutThickness, ROFTable.CutoutThickness, abs_tol=1.0e-3):
         raise ValueError('E1003') # incorrect cutout thickness
             
     if not HasCutout:

@@ -9,6 +9,7 @@ from django.contrib.auth.decorators import login_required
 from django.urls import reverse
 from django.views.decorators.csrf import csrf_protect
 from django.core.paginator import Paginator, PageNotAnInteger, EmptyPage
+from django.utils.translation import gettext_lazy as _
 from django.utils import timezone
 
 from common.choices import MAX_ENTRY_CHOICES
@@ -168,7 +169,6 @@ def plan_qa_page(request, planid):
     plan = get_plan_or_404(planid)
     authform = AuthForm(user=request.user,data=request.POST or None)
     if request.method=='POST':
-        planform = TreatmentPlanForm(instance=plan,data=request.POST)
         if 'planning_submit' in request.POST:
             return HttpResponseRedirect(reverse(plan_edit_page,args=(planid,)))                
         elif 'approval_submit' in request.POST:
@@ -188,9 +188,12 @@ def plan_qa_page(request, planid):
                 TREATMENTPLAN.objects.filter(pk=plan.pk).update(ApprovedBy=auth['username'])
                 TREATMENTPLAN.objects.filter(pk=plan.pk).update(ApprvDateTime=timezone.now())
                 plan.ApprvStatus='UnApproved' # This is set for correct webpage display.
-    else:
-        planform = TreatmentPlanForm(instance=plan)
-        
+
+    # Unbound form only: the QA page displays the stored plan; POST
+    # branches act on authform. (M11: bound form was built and discarded
+    # on every POST, running needless active-calibration queries.)
+    planform = TreatmentPlanForm(instance=plan)
+
     variables = {
         'site_tab': 'plan_qa',
         'planid': planid,
