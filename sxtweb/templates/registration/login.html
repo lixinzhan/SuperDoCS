@@ -4,12 +4,11 @@
 {% get_available_languages as LANGUAGES %}
 
 {% block javascript %}
-    <script type="text/javascript" src="{{ STATIC_URL }}js/jquery.min.js"></script>
-    <script type="text/javascript">
-    $(document).ready(function() {
-    window.onload = function() {
-        $("#login_username").focus();
-    };
+    <script>
+    // Place the cursor in the username field (vanilla JS; no jQuery needed).
+    document.addEventListener('DOMContentLoaded', function() {
+        var el = document.getElementById('login_username');
+        if (el) { el.focus(); }
     });
     </script>
 {% endblock %}

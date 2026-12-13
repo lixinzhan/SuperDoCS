@@ -162,7 +162,8 @@ class CALIBRATIONAdmin(admin.ModelAdmin):
                     'Air_Kerma_Rate', 'Dose_Rate_in_Water', 'Status')
     class Media:
         js = (
-            'admin/js/jquery.min.js',
+            'admin/js/vendor/jquery/jquery.min.js',
+            'admin/js/jquery.init.js',
             'admin/js/dyn_calib.js',
             )
 admin.site.register(CALIBRATION, CALIBRATIONAdmin)

@@ -1,3 +1,8 @@
+// Uses Django's namespaced jQuery (set up by admin/js/jquery.init.js);
+// avoids depending on a global $ and on app-shipped jQuery copies.
+(function($) {
+'use strict';
+
 $(document).ready(function(){
     // Force the voltages to be readonly
     $('#id_V_std').prop("readonly", true);
@@ -119,3 +124,4 @@ $(document).ready(function(){
 
 })
 
+})(django.jQuery);
