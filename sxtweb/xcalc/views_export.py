@@ -117,13 +117,15 @@ def csv_export_page(request, planid):
         patient_DOB = datetime.datetime.strftime(plan.DOB, "%Y/%m/%d")
         
         
+    # NOTE: header names and order below are consumed by the treatment-console
+    # import interface; change them only in coordination with that system.
     EntryTitle = ['PlanId', 'PatientId', 'PatientDOB', 
                    'PatientLastName', 'PatientFirstName', 'PatientMiddleName',
                    'Field', 'Dosimetry', 'FractionRad', 'FractionQty', 'PlanDose',
                    'MachineSN', 'FilterCode', 'kV', 'mA', 'HVLType', 'HVLDim',
                    'ApplicatorCode', 'Shape', 'Breadth', 'Width', 'Length',
                    'CutoutRequired', 'CutoutFile',
-                   'CutoutShape', 'CutoutWidth', 'CutoutLength', 'CutoutThinkness',
+                   'CutoutShape', 'CutoutWidth', 'CutoutLength', 'CutoutThickness',
                    'StandInOut'
                    ]
     CSVEntry = [plan.PatientId+'_'+planid,
