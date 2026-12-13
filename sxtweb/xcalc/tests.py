@@ -54,6 +54,30 @@ class UnitTests(TestCase):
             with self.subTest(url=url):
                 self.assertEqual(self.client.get(url).status_code, 404)
 
+    def test_plansearch_get_without_search(self):
+        self.assertEqual(self.client.get('/plansearch/').status_code, 200)
+
+    def test_plansearch_paging_uses_session_search(self):
+        session = self.client.session
+        session['has_search'] = True
+        session['maxentry'] = '10'
+        session['sortkey'] = 'PatientId'
+        session.save()
+        for query in ('', '?page=2', '?page=9999', '?page=abc'):
+            with self.subTest(query=query):
+                self.assertEqual(
+                    self.client.get('/plansearch/' + query).status_code, 200)
+
+    def test_plansearch_perpage_validated_against_choices(self):
+        session = self.client.session
+        session['has_search'] = True
+        session['maxentry'] = '20'
+        session.save()
+        self.client.get('/plansearch/?perpage=../evil')
+        self.assertEqual(self.client.session['maxentry'], '20')
+        self.client.get('/plansearch/?perpage=50')
+        self.assertEqual(self.client.session['maxentry'], '50')
+
     def test_zero_and_new_planids_redirect_to_search(self):
         for url in ('/plan_qa/new/', '/planstatus/0/'):
             with self.subTest(url=url):

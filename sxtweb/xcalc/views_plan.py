@@ -8,9 +8,10 @@ from django.shortcuts import get_object_or_404, render
 from django.contrib.auth.decorators import login_required
 from django.urls import reverse
 from django.views.decorators.csrf import csrf_protect
-from django.core.paginator import Paginator, InvalidPage, EmptyPage
+from django.core.paginator import Paginator, PageNotAnInteger, EmptyPage
 from django.utils import timezone
 
+from common.choices import MAX_ENTRY_CHOICES
 from common.errcode import ErrorCode
 from xcalib.models import *
 from .models import *
@@ -29,68 +30,90 @@ def get_plan_or_404(planid):
     return get_object_or_404(TREATMENTPLAN, pk=planid)
 
 
+def _plansearch_num_entry(maxentry):
+    if maxentry == 'All':
+        return np.iinfo(np.uint32).max
+    return int(maxentry)
+
+
+def _plansearch_queryset_from_session(request):
+    '''Rebuild the last posted plan search so that pagination links can
+    re-run it as a plain GET request.
+
+    All values were stored from a validated PlanSearchForm, so they are
+    known choices and filters, not arbitrary user strings.'''
+    planlist = TREATMENTPLAN.objects.filter(
+        PatientId__contains=request.session.get('patientid', ''),
+        LastName__contains=request.session.get('lastname', ''),
+        FirstName__contains=request.session.get('firstname', ''),
+        PlanName__contains=request.session.get('planname', ''),
+    ).order_by(request.session.get('sortkey', '-LastModifiedDateTime'))
+
+    planstatus = request.session.get('planstatus', '')
+    if planstatus and planstatus != 'All':
+        planlist = planlist.filter(PlanStatus=planstatus)
+    apprvstatus = request.session.get('apprvstatus', '')
+    if apprvstatus and apprvstatus != 'All':
+        planlist = planlist.filter(ApprvStatus=apprvstatus)
+    return planlist
+
+
+def _plansearch_paginate(request, planlist):
+    num_entry = _plansearch_num_entry(request.session.get('maxentry', '20'))
+    paginator = Paginator(planlist, num_entry)
+    try:
+        page = int(request.GET.get('page', '1'))
+    except ValueError:
+        page = 1
+    try:
+        return paginator.page(page)
+    except (PageNotAnInteger, EmptyPage):
+        return paginator.page(paginator.num_pages)
+
+
 @csrf_protect        
 @login_required
 def plan_search_page(request):
     form = PlanSearchForm(request.POST or None)
-    planlist = []
     planpage = []
     if request.method == 'POST':
         if 'new_plan_submit' in request.POST and form.is_valid():
-            input = form.cleaned_data
             return HttpResponseRedirect(reverse(plan_edit_page, args=('new',)))
         elif 'search_plan_submit' in request.POST and form.is_valid():
             input = form.cleaned_data
-            sortkey = input['orderby']
-            patientid = input['patientid']
-            lastname = input['lastname']
-            firstname = input['firstname']
-            planname = input['planname']
-            planstatus = input['planstatus']
-            apprvstatus = input['apprvstatus']
-            maxentry = input['maxentry']
-            
-            request.session['maxentry'] = maxentry
-            request.session['planstatus'] = planstatus
-            request.session['apprvstatus'] = apprvstatus
-            request.session['patientid']= patientid
-            request.session['lastname']= lastname
-            request.session['firstname']= firstname
-            request.session['planname']= planname
-            request.session['sortkey']= sortkey
+            for key in ('patientid', 'lastname', 'firstname', 'planname',
+                        'planstatus', 'apprvstatus', 'maxentry'):
+                request.session[key] = input[key]
+            request.session['sortkey'] = input['orderby']
             request.session['has_search'] = True
-            
-            planlist = TREATMENTPLAN.objects.filter(PatientId__contains=patientid,
-                                                LastName__contains=lastname,
-                                                FirstName__contains=firstname,
-                                                PlanName__contains=planname).order_by(sortkey)
-            
-            if planstatus != '' and planstatus != 'All':
-                planlist = planlist.filter(PlanStatus=planstatus)
-            if apprvstatus != '' and apprvstatus != 'All':
-                planlist = planlist.filter(ApprvStatus=apprvstatus)
-                
-            if maxentry=='All':
-                num_entry = np.iinfo(np.uint32).max
-            else:
-                num_entry = int(maxentry)
-            
-            paginator = Paginator(planlist, num_entry)
-            try:
-                page = int(request.GET.get('page','1'))
-            except ValueError:
-                page = 1
-            try:
-                planpage = paginator.page(page)
-            except (EmptyPage, InvalidPage):
-                planpage = paginator.page(paginator.num_pages)
-                
-    # variables = RequestContext(request, {
+
+            planlist = TREATMENTPLAN.objects.filter(
+                PatientId__contains=input['patientid'],
+                LastName__contains=input['lastname'],
+                FirstName__contains=input['firstname'],
+                PlanName__contains=input['planname'],
+            ).order_by(input['orderby'])
+
+            if input['planstatus'] != '' and input['planstatus'] != 'All':
+                planlist = planlist.filter(PlanStatus=input['planstatus'])
+            if input['apprvstatus'] != '' and input['apprvstatus'] != 'All':
+                planlist = planlist.filter(ApprvStatus=input['apprvstatus'])
+
+            planpage = _plansearch_paginate(request, planlist)
+    else:
+        if request.session.get('has_search'):
+            perpage = request.GET.get('perpage')
+            if perpage is not None and perpage in dict(MAX_ENTRY_CHOICES):
+                request.session['maxentry'] = perpage
+            planpage = _plansearch_paginate(
+                request, _plansearch_queryset_from_session(request))
+
     variables = {
             'site_tab': 'search',
             'form':form,
-            #'planlist':planlist,
             'planpage': planpage,
+            'max_entry_choices': MAX_ENTRY_CHOICES,
+            'current_maxentry': request.session.get('maxentry', ''),
         }
 
     return render(request, 'plan_search_page.html', variables)

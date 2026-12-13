@@ -6,45 +6,6 @@
 {% block head %}{% trans 'SuperDoCS' %}{% endblock %}
 
 {% block javascript %}
-  <script type="text/javascript" src="{{ STATIC_URL }}jPages-master/js/jquery-1.8.2.min.js"></script>
-  <script src="{{ STATIC_URL }}jPages-master/js/jPages.min.js"></script>
-
-  <script>
-  /* when document is ready */
-  $(function() {
-    /* initiate plugin */
-    $("div.holder").jPages({
-      containerID : "itemContainer",
-      first    : "First",
-      last     : "Last",
-      previous : "Prev",
-      next     : "Next",
-      fallback : 0,
-      delay    : 0,
-      perPage  : 20
-    });
-
-    /* on select change */
-    $("select#pagination").change(function(){
-      /* get new # of items per page */
-      var newPerPage = parseInt( $(this).val() );
-
-      /* destroy jPages and initiate plugin again */
-      $("div.holder").jPages("destroy").jPages({
-        containerID   : "itemContainer",
-        first    : "First",
-        last     : "Last",
-        previous : "Prev",
-        next     : "Next",
-        fallback : 0,
-        delay    : 0,
-        perPage  : newPerPage
-      });
-    });
-
-  });
-  </script>
-
 {% endblock %}
 
 {% block content %}
@@ -139,19 +100,29 @@
         </tbody>
         
     </table>
-      <!-- # of items per page form -->
-      <form id="floatright">
-        <label id="floatright">Plans/Page: </label>
-        <select id="pagination">
-          <option>10</option>
-          <option selected="selected">20</option>
-          <option>50</option>
-          <option>100</option>
+      <!-- # of plans per page: re-runs the stored search via GET (server-side paging) -->
+      <form id="floatright" method="get" action="">
+        <label id="floatright" for="perpage">{% trans 'Plans/Page:' %} </label>
+        <select id="perpage" name="perpage" onchange="this.form.submit()">
+          {% for value, label in max_entry_choices %}
+          <option value="{{ value }}"{% if value == current_maxentry %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
         </select>
+        <noscript><input type="submit" value="{% trans 'Go' %}"></noscript>
       </form>
 
-    <!-- navigation holder -->
-    <div class="holder"></div>
+    <!-- pagination (server side) -->
+    <div class="pagination">
+      {% if planpage.has_previous %}
+        <a href="?page=1">&laquo; {% trans 'First' %}</a>
+        <a href="?page={{ planpage.previous_page_number }}">{% trans 'Prev' %}</a>
+      {% endif %}
+      <span>&nbsp;{% blocktrans with n=planpage.number total=planpage.paginator.num_pages count=planpage.paginator.count %}Page {{ n }} of {{ total }} ({{ count }} plans){% endblocktrans %}&nbsp;</span>
+      {% if planpage.has_next %}
+        <a href="?page={{ planpage.next_page_number }}">{% trans 'Next' %}</a>
+        <a href="?page={{ planpage.paginator.num_pages }}">{% trans 'Last' %} &raquo;</a>
+      {% endif %}
+    </div>
     
     </div> <!-- search results -->
 
