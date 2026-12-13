@@ -6,6 +6,7 @@ Replace this with more appropriate tests for your application.
 """
 
 import csv
+import hashlib
 import math
 from io import StringIO
 from pathlib import Path
@@ -454,6 +455,70 @@ class CalibrationSaveGuardTests(CommissioningChainMixin, TestCase):
                    side_effect=LookupError('E0131')):
             with self.assertRaises(ValidationError):
                 self.absolute_calibration.save()
+
+
+class ContentDispositionTests(SimpleTestCase):
+    """The export filenames are built from user-entered patient data,
+    so they must not be inserted raw into Content-Disposition."""
+
+    def test_quotes_and_semicolons_are_neutralised(self):
+        from xcalc.views_export import attachment_header
+        evil = 'P1"; drop; x.csv'
+        header = attachment_header(evil)
+        self.assertTrue(header.startswith('attachment; filename="'))
+        self.assertIn('filename*=UTF-8', header)
+        # ASCII fallback must contain no quotes/semicolons.
+        fallback = header.split('filename="')[1].split('";')[0]
+        self.assertNotIn('";', fallback)
+        self.assertNotIn(';', fallback)
+
+    def test_unicode_name_percent_encoded(self):
+        from xcalc.views_export import attachment_header
+        header = attachment_header('计划1.csv')
+        self.assertIn("filename*=UTF-8''", header)
+        self.assertIn('%E8%AE%A1', header)  # percent-encoded 计
+        self.assertTrue(header.endswith('.csv'))
+
+    def test_plain_name_keeps_ascii_fallback(self):
+        from xcalc.views_export import attachment_header
+        self.assertEqual(
+            attachment_header('MRN001_1.csv'),
+            "attachment; filename=\"MRN001_1.csv\"; "
+            "filename*=UTF-8''MRN001_1.csv")
+
+
+class ChecksumVerificationTests(SimpleTestCase):
+    def _write(self, rows):
+        tmp = TemporaryDirectory()
+        path = Path(tmp.name) / 'x.csv'
+        with path.open('w', encoding='utf-8', newline='') as f:
+            csv.writer(f).writerows(rows)
+        self.addCleanup(tmp.cleanup)
+        return path
+
+    def test_sha256_digest_length_detected_and_valid(self):
+        data = ['1', 'abc', '2.5']
+        digest = hashlib.sha256(','.join(data).encode('utf-8')).hexdigest()
+        self.assertEqual(len(digest), 64)
+        path = self._write([['a', 'b', 'c'], data, [digest]])
+        self.assertTrue(csv_valid(path))
+
+    def test_legacy_md5_still_verifies(self):
+        data = ['1', 'abc', '2.5']
+        digest = hashlib.md5(','.join(data).encode('utf-8')).hexdigest()
+        path = self._write([['a', 'b', 'c'], data, [digest]])
+        self.assertTrue(csv_valid(path))
+
+    def test_tampered_sha256_row_rejected(self):
+        data = ['1', 'abc', '2.5']
+        digest = hashlib.sha256(','.join(data).encode('utf-8')).hexdigest()
+        path = self._write([['a', 'b', 'c'], data, [digest[:-1] + '0']])
+        self.assertFalse(csv_valid(path))
+
+    def test_bad_digest_length_rejected(self):
+        data = ['1', 'abc', '2.5']
+        path = self._write([['a', 'b', 'c'], data, ['deadbeef']])
+        self.assertFalse(csv_valid(path))
 
 
 class CutoutThicknessToleranceTests(SimpleTestCase):

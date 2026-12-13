@@ -2,8 +2,10 @@
 # -*- encoding: utf-8 -*-
 
 import os
+import re
 import datetime
 import logging
+import urllib.parse
 
 from django.conf import settings
 from django.http import HttpResponse, HttpResponseServerError, HttpResponseRedirect
@@ -23,6 +25,23 @@ import csv
 import hashlib
 
 logger = logging.getLogger(__name__)
+
+# CSV integrity checksum algorithm. It must match what the treatment
+# console importer computes over the comma-joined data-row fields
+# (UTF-8). 'md5' is the legacy value; scripts/verifychecksum.py
+# auto-detects either so old files keep verifying during the migration.
+CHECKSUM_ALGORITHM = 'sha256'
+
+
+def attachment_header(filename):
+    '''Build a safe Content-Disposition value (RFC 6266): a quoted
+    ASCII fallback plus the RFC 5987 UTF-8 name. Filenames are derived
+    from user-entered patient data, so raw insertion into the header is
+    not acceptable.'''
+    ascii_name = re.sub(r'[^A-Za-z0-9._-]', '_', filename)
+    utf8_name = urllib.parse.quote(filename, safe='')
+    return "attachment; filename=\"%s\"; filename*=UTF-8''%s" % (
+        ascii_name, utf8_name)
 
 @login_required
 def pdf_export_page(request, planid):    
@@ -46,7 +65,7 @@ def pdf_export_page(request, planid):
     if not pdf.err:
         fname_pdf = plan.PatientId+'_'+planid+'.pdf'
         response = HttpResponse(result.getvalue(), content_type='application/pdf')
-        response['Content-Disposition'] = 'attachment; filename=%s' % fname_pdf
+        response['Content-Disposition'] = attachment_header(fname_pdf)
         return response
 
     logger.error('PDF export failed for plan %s (pisa error code %s)', planid, pdf.err)
@@ -63,7 +82,7 @@ def csv_export_page(request, planid):
     fname_csv = plan.PatientId+'_'+plan.Filter.Filter.Machine.MachineCode+'_'+planid+'.csv'
     
     response = HttpResponse(content_type='text/csv')
-    response['Content-Disposition'] = 'attachment; filename=%s' % fname_csv
+    response['Content-Disposition'] = attachment_header(fname_csv)
     writer = csv.writer(response)
 
     OutputControlCode = 0
@@ -158,17 +177,11 @@ def csv_export_page(request, planid):
     
     ExportCheckSum = True
     if ExportCheckSum:
-        # Generate md5checksum
-        md5hash = hashlib.md5()
-        md5input = ','.join(str(x) for x in CSVEntry)
-        md5hash.update(md5input.encode("utf-8"))
-        md5output = md5hash.hexdigest()
-        
-        md5Entry = []
-        md5Entry.append(md5output)
-        #md5Entry.append(''*(len(CSVEntry)-1))
-        writer.writerow(md5Entry)
-        #EntryTitle.append('md5checksum')
-        #CSVEntry.append(md5output)
-    
+        # Checksum covers the comma-joined data-row fields only (not
+        # the header); see CHECKSUM_ALGORITHM above for the console
+        # coordination note.
+        checksum = hashlib.new(CHECKSUM_ALGORITHM)
+        checksum.update(','.join(str(x) for x in CSVEntry).encode('utf-8'))
+        writer.writerow([checksum.hexdigest()])
+
     return response
