@@ -34,20 +34,18 @@ from scripts.verifychecksum import csv_valid
 from protocols.TG61.tests import *
 
 class UnitTests(TestCase):
-    '''General unit tests. Login is prepared in setUp so individual tests
-    can hit views through the test client without their own scaffolding.'''
+    '''General unit tests. The superuser is created once per class
+    (setUpTestData); the test client is logged in per test, so view tests
+    need no scaffolding of their own.'''
+
+    @classmethod
+    def setUpTestData(cls):
+        user_model = get_user_model()
+        cls.user = user_model.objects.create_superuser(
+            'unittest', 'unittest@example.com', 'pw123456')
 
     def setUp(self):
-        user_model = get_user_model()
-        self.user = user_model.objects.create_superuser(
-            'unittest', 'unittest@example.com', 'pw123456')
         self.client.force_login(self.user)
-
-    def test_basic_addition(self):
-        """
-        Tests that 1 + 1 always equals 2.
-        """
-        self.assertEqual(1 + 1, 2)
 
     def test_nonnumeric_planid_returns_404(self):
         for url in ('/plan/abc/', '/plan_qa/abc/', '/planstatus/abc/',
