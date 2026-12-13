@@ -228,6 +228,7 @@ class TreatmentPlanCutoutValidationTests(TestCase):
             Electrometer=electrometer,
             Chamber=chamber,
             HVL=1,
+            Nk=1.0,
             Status='Active',
             CalibrationDate=timezone.localdate(),
             CalibratedBy='NRC',

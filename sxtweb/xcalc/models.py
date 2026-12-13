@@ -1,12 +1,6 @@
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
-import math
-
-from protocols.TG61.Mu_WatAir_air import Mu_WatAir_air
-from protocols.TG61.BSF_Wat import BSF_Wat
-from protocols.TG61.BSF_CloseCone import BSF_CloseCone
-
 from common.choices import *
 from resources.models import *
 from xcalib.models import *

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 from __future__ import unicode_literals
 
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
@@ -56,9 +57,13 @@ class MEASUREMENTSET(models.Model):
         #     tmphvl = HVLAlCu.convertHVLUnit(self.Filter.HVL, self.Filter.HVLUnit)
         # if math.fabs(1.0-self.LocalStandard.HVL/tmphvl)>0.05:
         #     self.Note='too much differece in HVL'
+        if self.M_MS == 0:
+            raise ValidationError(_('Cross-calibration failed: Current Set Rdg (M_MS) must not be zero.'))
         self.XCalFactor = self.M_LS/self.M_MS
         self.Nx = self.LocalStandard.Nx * self.XCalFactor
         self.Nk = self.LocalStandard.Nk * self.XCalFactor
+        if not all(math.isfinite(x) for x in (self.XCalFactor, self.Nx, self.Nk)):
+            raise ValidationError(_('Cross-calibration produced non-finite factors. Check Local Std and Current Set readings.'))
         super(MEASUREMENTSET,self).save(
             force_insert=force_insert,
             force_update=force_update,
@@ -131,20 +136,31 @@ class CALIBRATION(models.Model):
                                 verbose_name=_('Dose Rate at Water Surface'))
     
     def save(self, *, force_insert=False, force_update=False, using=None, update_fields=None):
+        if self.Pressure == 0:
+            raise ValidationError(_('Pressure (mm Hg) must not be zero.'))
         self.P_tp = 760.0 * (self.Temperature+273.2)/(self.Pressure*295.2)
+
+        if self.Cone.FSD == 0:
+            raise ValidationError(_('Applicator FSD must not be zero. Check the applicator commissioning data.'))
         self.P_isf = (self.FDD/self.Cone.FSD)**2
         
         if not self.Has_Pion_Ppol:
             mp = math.fabs(self.M_std)
             mn = math.fabs(self.M_opp)
+            if mp == 0:
+                raise ValidationError(_('Standard voltage reading (M_std) must not be zero for Ppol calculation.'))
             self.P_pol = (mp+mn)/(2.0*mp)
         
             mh = math.fabs(self.M_std)
             ml = math.fabs(self.M_low)
             vh = math.fabs(self.V_std)
             vl = math.fabs(self.V_low)
+            if ml == 0 or vl == 0:
+                raise ValidationError(_('Low voltage (V_low) and its reading (M_low) must not be zero for Pion calculation.'))
             mhl = (mh+0.0)/ml
             vhl = (vh+0.0)/vl
+            if mhl == vhl**2:
+                raise ValidationError(_('Pion is undefined: M_low/V_low relationship equals the squared voltage ratio.'))
             self.P_ion = (1-vhl**2)/(mhl-vhl**2)
         
         mu = Mu_WatAir_air()
@@ -176,9 +192,19 @@ class CALIBRATION(models.Model):
         else: # otherwise, use Nx
             Kerma = Mcorr * self.MeasurementSet.Nx * W_e * self.P_stem
         
-        self.DR_Air = Kerma/(self.BeamDuration - self.Filter.EndEffect)
+        duration = self.BeamDuration - self.Filter.EndEffect
+        if duration <= 0:
+            raise ValidationError(_('Beam Duration must be greater than the filter End Effect delay.'))
+        self.DR_Air = Kerma/duration
         self.DR_Water = self.DR_Air*self.MassAbs_WatAir_air*self.BSF_Wat*self.BSF_ConeEnd
-        
+
+        if not all(math.isfinite(x) for x in (self.P_tp, self.P_isf, self.P_pol, self.P_ion,
+                                              self.MassAbs_WatAir_air, self.BSF_Wat,
+                                              self.BSF_ConeEnd, self.DR_Air, self.DR_Water)):
+            raise ValidationError(_('Calibration produced non-finite results. Check the input values.'))
+        if self.DR_Air <= 0:
+            raise ValidationError(_('Calculated Air Kerma Rate is not positive. Check readings and Ppol/Pion values.'))
+
         super(CALIBRATION, self).save(
             force_insert=force_insert,
             force_update=force_update,

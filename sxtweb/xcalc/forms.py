@@ -10,35 +10,42 @@ from common.choices import *
 from .models import *
 from xcalib.models import *
 
-class AuthForm(forms.Form):
-    username = forms.CharField(label=_("Username"))
-    password = forms.CharField(label=_("Password"),widget=forms.PasswordInput)
+class SignedActionFormMixin:
+    """Shared re-authentication for actions signed with username/password
+    (plan approval, plan status change).
+
+    Set required_group to restrict the action to a user group.
+    A non-existent user and a wrong password produce the same error
+    message so that usernames cannot be enumerated."""
+    required_group = None
+
     def __init__(self, user, *args, **kwargs):
         self.authuser = user
-        super(AuthForm, self).__init__(*args, **kwargs)        
+        super().__init__(*args, **kwargs)
+
     def clean_username(self):
         username = self.cleaned_data['username']
         try:
             self.authuser = User.objects.get(username=username)
         except User.DoesNotExist:
-            raise forms.ValidationError(_('User Dose Not Exist!'))
-        if self.authuser.groups.filter(name='Physicists').count()==0:
-            raise forms.ValidationError(_('You are not a Physicist!'))
+            raise forms.ValidationError(_('Incorrect username or password!'))
+        if self.required_group is not None \
+                and not self.authuser.groups.filter(name=self.required_group).exists():
+            raise forms.ValidationError(_('You are not a %s!') % self.required_group)
         return username
+
     def clean_password(self):
         password = self.cleaned_data['password']
-        try:
-            username = self.cleaned_data['username']
-            self.authuser = User.objects.get(username=username)
-        except:
-            raise forms.ValidationError(_('Username and Password Not Match!'))
-            
-        try:
-            if not self.authuser.check_password(password):
-                raise forms.ValidationError(_('Incorrect Password, Try Again!'))
-        except User.DoesNotExist:
-            raise forms.ValidationError(_('User Dose Not Exist!'))
+        username = self.cleaned_data.get('username')
+        if not username or not self.authuser.check_password(password):
+            raise forms.ValidationError(_('Incorrect username or password!'))
         return password
+
+
+class AuthForm(SignedActionFormMixin, forms.Form):
+    required_group = 'Physicists'
+    username = forms.CharField(label=_("Username"))
+    password = forms.CharField(label=_("Password"),widget=forms.PasswordInput)
     
 class UserForm(forms.ModelForm):
     class Meta:
@@ -101,36 +108,13 @@ class PlanSearchForm(forms.Form):
         if not self.fields['apprvstatus'].choices[0][0]=='':
             self.fields['apprvstatus'].choices.insert(0,('',_('All')))
 
-class PlanStatusForm(forms.Form):
+class PlanStatusForm(SignedActionFormMixin, forms.Form):
+    required_group = 'Physicists' # Policy: status changes require a physicist signature.
     planstatus = forms.ChoiceField(label=_("Status"),
                                    choices=PLAN_STATUS_CHOICES,
                                    initial="Active")
     username = forms.CharField(label=_("Username"))
     password = forms.CharField(label=_("Password"),widget=forms.PasswordInput)
-    def __init__(self, user, *args, **kwargs):
-        self.authuser = user
-        super(PlanStatusForm, self).__init__(*args, **kwargs)        
-    def clean_username(self):
-        username = self.cleaned_data['username']
-        try:
-            self.authuser = User.objects.get(username=username)
-        except User.DoesNotExist:
-            raise forms.ValidationError(_('User Dose Not Exist!'))
-        return username
-    def clean_password(self):
-        password = self.cleaned_data['password']
-        try:
-            username = self.cleaned_data['username']
-            self.authuser = User.objects.get(username=username)
-        except:
-            raise forms.ValidationError(_('Username and Password Not Match!'))
-            
-        try:
-            if not self.authuser.check_password(password):
-                raise forms.ValidationError(_('Incorrect Password, Try Again!'))
-        except User.DoesNotExist:
-            raise forms.ValidationError(_('User Dose Not Exist!'))
-        return password
     
 class TreatmentPlanForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
@@ -288,7 +272,7 @@ class TreatmentPlanForm(forms.ModelForm):
         if not Filter:
             FilterConeOK = False
         elif Filter.Filter.Machine.Status!='Active':
-            errmsg = _('This X-ray Machine is Not Aactive!')
+            errmsg = _('This X-ray Machine is Not Active!')
             self.add_error('Filter', errmsg)
             FilterConeOK = False                         
         if not Cone:

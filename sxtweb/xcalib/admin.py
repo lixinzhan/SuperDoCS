@@ -27,6 +27,9 @@ class MEASUREMENTSETForm(forms.ModelForm):
         fields = '__all__'
     def clean(self):
         cleaned_data = super().clean()
+        m_ms = cleaned_data.get('M_MS')
+        if m_ms is not None and m_ms == 0:
+            self.add_error('M_MS', _('M_MS must not be zero.'))
         fltr = cleaned_data.get('Filter')
         local_standard = cleaned_data.get('LocalStandard')
         if not fltr or not local_standard:
@@ -85,6 +88,38 @@ class CALIBRATIONForm(forms.ModelForm):
     class Meta:
         model = CALIBRATION
         fields = '__all__'
+
+    def clean(self):
+        cleaned_data = super().clean()
+
+        def require_positive(field, message):
+            value = cleaned_data.get(field)
+            if value is not None and value <= 0:
+                self.add_error(field, message)
+
+        require_positive('Pressure', _('Must be greater than zero.'))
+        require_positive('FDD', _('Must be greater than zero.'))
+        require_positive('BeamDuration', _('Must be greater than zero.'))
+
+        cone = cleaned_data.get('Cone')
+        if cone is not None and cone.FSD <= 0:
+            self.add_error('Cone', _('Applicator FSD must be greater than zero.'))
+
+        fltr = cleaned_data.get('Filter')
+        duration = cleaned_data.get('BeamDuration')
+        if fltr is not None and duration is not None \
+                and duration - fltr.EndEffect <= 0:
+            self.add_error('BeamDuration',
+                _('Must be greater than the filter End Effect delay (%g).') % fltr.EndEffect)
+
+        if not cleaned_data.get('Has_Pion_Ppol'):
+            for field in ('V_std', 'M_std', 'V_low', 'M_low'):
+                value = cleaned_data.get(field)
+                if value is not None and value == 0:
+                    self.add_error(field,
+                        _('Must not be zero for the Ppol/Pion calculation.'))
+        return cleaned_data
+
     #def __init__(self, *args, **kwargs):
     #    super().__init__(*args, **kwargs)
     #    try:

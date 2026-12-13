@@ -76,10 +76,8 @@ MIDDLEWARE = (
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
-    'django.contrib.sessions.middleware.SessionMiddleware',
-    # Uncomment the next line for simple clickjacking protection:
-    # 'django.middleware.clickjacking.XFrameOptionsMiddleware',
-    # copied here from old settings
+    # Clickjacking protection: sends X-Frame-Options: DENY (see below).
+    'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'django.middleware.locale.LocaleMiddleware',
 )
 
@@ -169,13 +167,26 @@ LOGGING = {
 # Expire the login session once browser closed.
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 
-if not DEBUG:
-    SESSION_COOKIE_SECURE = False
-    # for security and https connection. 
-    # I am commenting below for non-secure conections.
-    #SESSION_COOKIE_SECURE = True
-    #CSRF_COOKIE_SECURE = True
-    #SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTOCOL', 'https')
+#
+# Security settings.
+#
+# Set SECURE_CONNECTION = True in local.py when the site is served over
+# HTTPS (the nginx proxy must send X-Forwarded-Proto, which Debian's
+# proxy_params does). Keep False only on a trusted, isolated network:
+# then credentials and patient data travel unencrypted.
+SECURE_CONNECTION = globals().get('SECURE_CONNECTION', not DEBUG)
+
+SESSION_COOKIE_HTTPONLY = True
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = 'DENY'
+
+if SECURE_CONNECTION:
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = 31536000
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 # For re-ordering the display in Admin and Commission
 ADMIN_REORDER = (

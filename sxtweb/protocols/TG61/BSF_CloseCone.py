@@ -69,7 +69,7 @@ class BSF_CloseCone:
         elif HVLUnit == 'mm Cu':
             tabhvl = self.HVL_Cu
         else:
-            raise LookupError('E0120') #'Incorrect HVL Unit'
+            raise LookupError('E0131') #'BSF_CloseCone: Incorrect HVL Unit'
         
         # For out of boundary data, extropolate using their nearest neighbour.
         if HVL < np.min(tabhvl):

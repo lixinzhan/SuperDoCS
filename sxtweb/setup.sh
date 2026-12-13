@@ -193,6 +193,12 @@ if $SETWEB; then
     # No debug mode
     sed -i "s/^DEBUG\ =.*/DEBUG\ =\ False/" "$PRJDIR/sxtweb/local.py"
 
+    # ALLOWED_HOSTS no longer contains '*': make sure this host is listed.
+    if ! grep -q "ALLOWED_HOSTS.*['\"]$IP['\"]" "$PRJDIR/sxtweb/local.py"; then
+        echo "Adding $IP to ALLOWED_HOSTS in local.py ..."
+        sed -i "s/^ALLOWED_HOSTS[[:space:]]*=[[:space:]]*\[/ALLOWED_HOSTS = ['$IP', /" "$PRJDIR/sxtweb/local.py"
+    fi
+
     # collect static files
     python3 manage.py collectstatic --noinput
 

@@ -38,6 +38,12 @@ ErrorCode = {
     
     # BSF_CloseCone
     'E0130': _('BSF_CloseCone: Incorrect Cone End'),
+    'E0131': _('BSF_CloseCone: Incorrect HVL Unit. '),
+    'E0132': _('BSF_CloseCone: Unknown Error. '),
+
+    # Mu_WatAir_air
+    'E0140': _('Mass Abs. Coeff.: Incorrect HVL Unit. '),
+    'E0141': _('Mass Abs. Coeff.: Unknown Error. '),
 
     # for Curve Fitting
     'E1000': _('Unknown cutout curve fitting method. '),

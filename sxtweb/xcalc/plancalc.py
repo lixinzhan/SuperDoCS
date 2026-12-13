@@ -252,9 +252,13 @@ def calcTxPlan(plan, errlist):
             plan.B_MedWat = 1.0
         plan.DR_med = plan.DR_wat * plan.C_MedWat * plan.B_MedWat
             
-    plan.DosePerFrac = plan.TotalDose / plan.Fractions
+    if plan.Fractions > 0:
+        plan.DosePerFrac = plan.TotalDose / plan.Fractions
+    else:
+        plan.DosePerFrac = 0.0
+        errlist.append('ERRFractions must be greater than zero.')
 
-    if not math.isfinite(plan.DR_med) or plan.DR_med <= 0:
+    if plan.Fractions <= 0 or not math.isfinite(plan.DR_med) or plan.DR_med <= 0:
         plan.TxTime = 0.0
         if not errlist:
             errlist.append('ERRTreatment time could not be calculated: invalid dose rate.')

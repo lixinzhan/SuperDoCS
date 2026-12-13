@@ -1,32 +1,20 @@
 # Create your views here.
 import math
-import datetime
 import numpy as np
-import urllib.parse
 
 from django.conf import settings
-from django.http import HttpResponse, HttpResponseRedirect, Http404, JsonResponse
-from django.template import RequestContext
+from django.http import HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.contrib.auth.decorators import login_required
 from django.urls import reverse
-from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.core.paginator import Paginator, InvalidPage, EmptyPage
-from django.utils.translation import gettext_lazy as _
 from django.utils import timezone
-
-from protocols.TG61.CMedWat import CMedWat
-from protocols.TG61.BSF_Wat import BSF_Wat
-from protocols.TG61.BSF_CloseCone import BSF_CloseCone
-from protocols.TG61.BSF_BoneWat import BSF_BoneWat
-from protocols.TG61.Mu_WatAir_air import Mu_WatAir_air
 
 from common.errcode import ErrorCode
 from xcalib.models import *
 from .models import *
 from .forms import *
-from .curve_fitting import getROF
 from .plancalc import *
 
 @csrf_protect        
@@ -151,10 +139,13 @@ def plan_qa_page(request, planid):
         elif 'approval_submit' in request.POST:
             if authform.is_valid():
                 auth = authform.cleaned_data
-                TREATMENTPLAN.objects.filter(pk=plan.pk).update(ApprvStatus='Approved')
-                TREATMENTPLAN.objects.filter(pk=plan.pk).update(ApprovedBy=auth['username'])
-                TREATMENTPLAN.objects.filter(pk=plan.pk).update(ApprvDateTime=timezone.now())
-                plan.ApprvStatus='Approved' # This is set for correct webpage display.
+                if not math.isfinite(plan.TxTime) or plan.TxTime <= 0:
+                    authform.add_error(None, _('Plan calc issue or no calc yet.'))
+                else:
+                    TREATMENTPLAN.objects.filter(pk=plan.pk).update(ApprvStatus='Approved')
+                    TREATMENTPLAN.objects.filter(pk=plan.pk).update(ApprovedBy=auth['username'])
+                    TREATMENTPLAN.objects.filter(pk=plan.pk).update(ApprvDateTime=timezone.now())
+                    plan.ApprvStatus='Approved' # This is set for correct webpage display.
         elif 'unapprv_submit' in request.POST:
             if authform.is_valid():
                 auth=authform.cleaned_data
@@ -274,13 +265,12 @@ def plan_edit_page(request, planid):
             # autoROF = plan.ROF_Exposure ########### autoROF ###########
             planform = TreatmentPlanForm(instance=plan)
             
-    try:
-        if errlist[0][:3]=='ERR':
+    error = ''
+    if errlist:
+        if errlist[0][:3] == 'ERR':
             error = errlist[0]
         else:
-            error = ErrorCode[errlist[0]] # django not supporting ugettext_lazy concatenate yet.
-    except: # usually out of index boundary, which means no error raised.
-        error = ''
+            error = ErrorCode.get(errlist[0], _('%s: unmapped error code.') % errlist[0])
         
     variables = {
         'site_tab': 'planning',

@@ -1,14 +1,10 @@
 # Create your views here.
-import math
-import datetime
-
-from django.http import HttpResponse, HttpResponseRedirect, Http404
+from django.http import HttpResponseRedirect
 from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import render
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_POST
-from django.utils.translation import gettext_lazy as _
 from django.urls import reverse
 
 from .models import *

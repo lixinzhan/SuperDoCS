@@ -2,39 +2,27 @@
 # -*- encoding: utf-8 -*-
 
 import os
-import math
 import datetime
-import numpy as np
-import urllib.parse
+import logging
 
 from django.conf import settings
-from django.http import HttpResponse, HttpResponseRedirect, Http404
-from django.template import Context, RequestContext
+from django.http import HttpResponse, HttpResponseServerError, HttpResponseRedirect
 from django.template.loader import get_template
 from django.shortcuts import get_object_or_404
 from django.contrib.auth.decorators import login_required
-from django.views.decorators.cache import never_cache
-from django.views.decorators.csrf import csrf_protect
+from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
-from django.utils import timezone
 
 from .models import *
 from .forms import *
-from .curve_fitting import getROF
-from common.errcode import ErrorCode
-
-from protocols.TG61.CMedWat import CMedWat
-from protocols.TG61.BSF_Wat import BSF_Wat
-from protocols.TG61.BSF_CloseCone import BSF_CloseCone
-from protocols.TG61.BSF_BoneWat import BSF_BoneWat
-from protocols.TG61.Mu_WatAir_air import Mu_WatAir_air
+from .views_plan import plan_search_page
 
 import xhtml2pdf.pisa as pisa
-from io import StringIO, BytesIO
-# import cgi
+from io import BytesIO
 import csv
 import hashlib
-import platform
+
+logger = logging.getLogger(__name__)
 
 @login_required
 def pdf_export_page(request, planid):    
@@ -60,6 +48,10 @@ def pdf_export_page(request, planid):
         response = HttpResponse(result.getvalue(), content_type='application/pdf')
         response['Content-Disposition'] = 'attachment; filename=%s' % fname_pdf
         return response
+
+    logger.error('PDF export failed for plan %s (pisa error code %s)', planid, pdf.err)
+    return HttpResponseServerError(
+        _('PDF export failed. Please contact the administrator if this persists.'))
 
 @login_required
 def csv_export_page(request, planid):

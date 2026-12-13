@@ -21,7 +21,12 @@ SITE_ID = 1
 SITE_NAME = 'Grand River Regional Cancer Centre' 
 INSTITUTE = SITE_NAME
 
-ALLOWED_HOSTS = ['*','172.17.112.240', '172.17.115.147', '192.168.2.80', '127.0.0.1', 'localhost', '[::1]' ]
+ALLOWED_HOSTS = ['172.17.112.240', '172.17.115.147', '192.168.2.80', '127.0.0.1', 'localhost', '[::1]']
+
+# Set True when the site is served over HTTPS through the nginx proxy.
+# It enables secure session/CSRF cookies and HSTS (see settings.py).
+# Keep False on a trusted isolated network without TLS.
+SECURE_CONNECTION = False
 
 
 # Local time zone for this installation. Choices can be found here:
