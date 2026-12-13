@@ -12,6 +12,7 @@ from protocols.TG61.BSF_Wat import BSF_Wat
 from protocols.TG61.BSF_CloseCone import BSF_CloseCone
 
 from common.choices import *
+from common.errcode import ErrorCode
 from resources.models import *
 
 class LOCALSTANDARD(models.Model):
@@ -164,19 +165,37 @@ class CALIBRATION(models.Model):
             self.P_ion = (1-vhl**2)/(mhl-vhl**2)
         
         mu = Mu_WatAir_air()
-        self.MassAbs_WatAir_air = mu.getValue(self.Filter.HVLUnit,
-                                              self.Filter.HVL)
-        
+        try:
+            self.MassAbs_WatAir_air = mu.getValue(self.Filter.HVLUnit,
+                                                  self.Filter.HVL)
+        except LookupError:
+            raise ValidationError(
+                _('Mass absorption ratio (water/air) lookup failed. '
+                  'Check the filter HVL unit (%(unit)s) and HVL value.')
+                % {'unit': self.Filter.HVLUnit})
+
         bsf = BSF_Wat()
-        self.BSF_Wat = bsf.getValue(self.Cone.FSD,
-                        self.Cone.getEquivDiameter(),
-                        self.Filter.HVL,
-                        self.Filter.HVLUnit)
+        try:
+            self.BSF_Wat = bsf.getValue(self.Cone.FSD,
+                            self.Cone.getEquivDiameter(),
+                            self.Filter.HVL,
+                            self.Filter.HVLUnit)
+        except ValueError as err:
+            raise ValidationError(ErrorCode.get(
+                str(err),
+                _('BSF_Wat lookup failed. Check cone FSD, equivalent '
+                  'diameter, and filter HVL.')))
+
         if self.Cone.ConeEnd=='PMMA3p2':
             bsfcc = BSF_CloseCone()
-            self.BSF_ConeEnd = bsfcc.getValue(self.Cone.getEquivDiameter(),
-                                            self.Filter.HVL,
-                                            self.Filter.HVLUnit)
+            try:
+                self.BSF_ConeEnd = bsfcc.getValue(self.Cone.getEquivDiameter(),
+                                                self.Filter.HVL,
+                                                self.Filter.HVLUnit)
+            except LookupError as err:
+                raise ValidationError(ErrorCode.get(
+                    str(err),
+                    _('BSF_CloseCone lookup failed. Check the filter HVL unit.')))
         elif self.Cone.ConeEnd=="Open":
             self.BSF_ConeEnd = 1.0
         else:

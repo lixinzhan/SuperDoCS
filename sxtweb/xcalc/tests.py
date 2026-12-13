@@ -14,6 +14,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.contrib.auth import SESSION_KEY, get_user_model
+from django.core.exceptions import ValidationError
 from django.test import Client, RequestFactory, SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -230,7 +231,11 @@ class ConeGeometryTests(SimpleTestCase):
             'Rectangle', 1.0, 1.0))
 
 
-class TreatmentPlanCutoutValidationTests(TestCase):
+class CommissioningChainMixin:
+    '''Builds a full Active commissioning chain: machine, filter, cone,
+    local standard, measurement set, absolute calibration, output factor,
+    nominal calibration. Mixed into TestCase classes that need it.'''
+
     def setUp(self):
         self.machine = MACHINE.objects.create(
             MachineCode='T1',
@@ -291,7 +296,7 @@ class TreatmentPlanCutoutValidationTests(TestCase):
             CalibrationDate=timezone.localdate(),
             CalibratedByUser='test',
         )
-        absolute_calibration = CALIBRATION.objects.create(
+        self.absolute_calibration = CALIBRATION.objects.create(
             CalibName='Cutout test absolute calibration',
             Filter=filter_model,
             Cone=self.cone,
@@ -309,7 +314,7 @@ class TreatmentPlanCutoutValidationTests(TestCase):
         )
         OUTPUTFACTOR.objects.create(
             ROFName='Cutout test reference output factor',
-            Filter=absolute_calibration,
+            Filter=self.absolute_calibration,
             Cone=self.cone,
             FitMethod='Default',
             ConeFactor=1,
@@ -321,6 +326,8 @@ class TreatmentPlanCutoutValidationTests(TestCase):
             LastModifiedByUser='test',
         )
 
+
+class TreatmentPlanCutoutValidationTests(CommissioningChainMixin, TestCase):
     def form_data(self, **overrides):
         data = {
             'Filter': str(self.calibration.pk),
@@ -388,6 +395,28 @@ class TreatmentPlanCutoutValidationTests(TestCase):
 
         for field in ('CutoutLength', 'CutoutWidth', 'CutoutThickness'):
             self.assertNotIn(field, form.errors)
+
+class CalibrationSaveGuardTests(CommissioningChainMixin, TestCase):
+    def test_save_rejects_unknown_filter_hvl_unit(self):
+        self.absolute_calibration.Filter.HVLUnit = 'mm Zn'
+        self.absolute_calibration.Filter.save()
+        with self.assertRaises(ValidationError):
+            self.absolute_calibration.save()
+
+    def test_save_wraps_bsf_wat_out_of_range(self):
+        with patch('xcalib.models.BSF_Wat.getValue',
+                   side_effect=ValueError('E0102')):
+            with self.assertRaises(ValidationError):
+                self.absolute_calibration.save()
+
+    def test_save_wraps_close_cone_hvl_unit(self):
+        self.absolute_calibration.Cone.ConeEnd = 'PMMA3p2'
+        self.absolute_calibration.Cone.save()
+        with patch('xcalib.models.BSF_CloseCone.getValue',
+                   side_effect=LookupError('E0131')):
+            with self.assertRaises(ValidationError):
+                self.absolute_calibration.save()
+
 
 class LogoutPageTests(TestCase):
     def setUp(self):
