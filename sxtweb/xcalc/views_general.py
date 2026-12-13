@@ -23,9 +23,6 @@ def logout_page(request):
 @csrf_protect
 @login_required
 def profile_page(request, username):
-    if not license_is_valid():
-        return HttpResponseRedirect(license_page)
-
     if request.method == 'POST':
         if 'cancel_submit' in request.POST or 'cancel_passwd_submit' in request.POST:
             #return HttpResponseRedirect(reverse(plan_search_page, args=(None))) # not working

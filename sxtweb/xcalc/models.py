@@ -84,11 +84,3 @@ class TREATMENTPLAN(models.Model):
     
     class Meta:
         verbose_name_plural = "Treatment Plans"        
-
-##########################################################################
-#
-# Codes below are used for licensing issue.
-#
-
-def license_is_valid():    
-    return True

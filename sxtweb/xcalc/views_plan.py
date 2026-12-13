@@ -217,9 +217,6 @@ def plan_cone_options(request):
 @csrf_protect    
 @login_required
 def plan_edit_page(request, planid):
-    if not license_is_valid():
-        return HttpResponseRedirect(license_page)
-
     access = 'edit'
     changeflag = 'none'
     errlist = []

@@ -49,7 +49,7 @@ ErrorCode = {
     'E1000': _('Unknown cutout curve fitting method. '),
     'E1001': _('Cutout equiv. diameter too small for the cone. '),
     'E1002': _('Cutout equiv. diameter too big for the cone. '),
-    'E1003': _('Cutout thickness dose not match calibration. '),
+    'E1003': _('Cutout thickness does not match calibration. '),
     'E1004': _('Curve Fitting Unknown Error'),
     
 }
